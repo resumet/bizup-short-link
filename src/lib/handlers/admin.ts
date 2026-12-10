@@ -3,7 +3,7 @@ import { json, LIMITS, readJson, storedToResponse } from '@/lib/http';
 import { requireSingleIfMatch } from '@/lib/etag';
 import { assertUuidPath } from '@/lib/validation';
 import { requireIdempotencyKey } from '@/lib/services/idempotency';
-import { importCourses, listCoursesForAdmin, updateCourse } from '@/lib/services/courses';
+import { importCourses, listCoursesForAdmin, syncCourseNames, updateCourse } from '@/lib/services/courses';
 import { getSystemApiStatus, issueSystemKey, revokeSystemKey } from '@/lib/services/system-api-key';
 import { inviteEmployee, listEmployees, resendInvitation, updateEmployee } from '@/lib/services/employees';
 import { loadUrlPolicy, originFor } from '@/lib/services/settings';
@@ -31,6 +31,12 @@ export async function handleAdminImportCourses(c: Ctx) {
   const key = requireIdempotencyKey(c.req.headers.get('idempotency-key'));
   const body = await readJson(c.req, LIMITS.edit);
   return storedToResponse(await importCourses(c.db, c.principal, body, key, c.requestId), c.requestId);
+}
+
+export async function handleAdminSyncCourseNames(c: Ctx) {
+  const key = requireIdempotencyKey(c.req.headers.get('idempotency-key'));
+  const body = await readJson(c.req, LIMITS.edit);
+  return storedToResponse(await syncCourseNames(c.db, c.principal, body, key, c.requestId), c.requestId);
 }
 
 

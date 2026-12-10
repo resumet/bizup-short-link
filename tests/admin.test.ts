@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setupDb } from './helpers/db';
 import { AppError } from '@/lib/errors';
-import { createCourse, importCourses, updateCourse, listCoursesForAdmin } from '@/lib/services/courses';
+import { createCourse, importCourses, syncCourseNames, updateCourse, listCoursesForAdmin } from '@/lib/services/courses';
 import type { UserPrincipal } from '@/lib/auth/principal';
 
 type Env = Awaited<ReturnType<typeof setupDb>>;
@@ -80,5 +80,25 @@ describe('강의 정보: 기수·웨비나 일정, 외부 강의 가져오기', 
     // 같은 요청 안 중복, editor 거절
     expect(await code(importCourses(env.db, owner, { courses: [item(A, 'a'), item(A, 'a')] }, k(), 'r'))).toBe('VALIDATION_ERROR');
     expect(await code(importCourses(env.db, editor, { courses: [item(crypto.randomUUID(), 'c')] }, k(), 'r'))).toBe('INSUFFICIENT_PERMISSION');
+  });
+
+  it('강의명 업데이트: 가져온 강의의 이름만 바꾸고, 직접 추가한 강의·없는 강의는 건너뜀', async () => {
+    const A = crypto.randomUUID();
+    const B = crypto.randomUUID();
+    await importCourses(env.db, owner, { courses: [
+      { id: A, name: 'A 강의', instructor_name: '홍길동', cohort: '1', webinar_at: null },
+      { id: B, name: 'B 강의', instructor_name: null, cohort: null, webinar_at: null },
+    ] }, k(), 'r');
+    const m = await createCourse(env.db, owner, { name: '직접 추가' }, k(), 'r');
+    const manualId = (m.body as { data: { id: string } }).data.id;
+    const ghost = crypto.randomUUID();
+    const r = await syncCourseNames(env.db, owner, { courses: [
+      { id: A, name: 'A 강의 (이름 바뀜)' }, { id: B, name: 'B 강의' }, { id: manualId, name: '바뀌면 안 됨' }, { id: ghost, name: 'x' },
+    ] }, k(), 'r');
+    expect((r.body as { data: object }).data).toEqual({ updated: [A], unchanged: [B], skipped: [manualId, ghost] });
+    const list = await listCoursesForAdmin(env.db, owner.workspaceId);
+    expect(list.find((c) => c.id === A)).toMatchObject({ name: 'A 강의 (이름 바뀜)', instructor_name: '홍길동', cohort: '1', version: 2 });
+    expect(list.find((c) => c.id === manualId)).toMatchObject({ name: '직접 추가' });
+    expect(await code(syncCourseNames(env.db, editor, { courses: [{ id: A, name: 'z' }] }, k(), 'r'))).toBe('INSUFFICIENT_PERMISSION');
   });
 });

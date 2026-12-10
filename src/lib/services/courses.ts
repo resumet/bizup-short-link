@@ -215,3 +215,56 @@ export async function importCourses(db: Db, p: UserPrincipal, body: unknown, key
       return { status: 200, body: { data: { added, skipped } }, headers: {}, objectId: null };
     });
 }
+
+// ---------------------------------------------------------------------------
+// 가져온 강의(source=dashboard)의 강의명을 외부 강의 정보 기준으로 갱신
+// 다른 항목(강사명·기수·일정·상태)은 건드리지 않는다. 직접 추가한 강의(manual)는 대상 아님.
+// ---------------------------------------------------------------------------
+
+interface NameSyncItem { id: string; name: string }
+
+function parseNameSyncBody(body: unknown): NameSyncItem[] {
+  if (!isObject(body)) throw new AppError('INVALID_JSON');
+  assertAllowedFields(body, ['courses']);
+  if (!Array.isArray(body.courses) || body.courses.length === 0) throw validationError('갱신할 강의가 없습니다.');
+  if (body.courses.length > IMPORT_MAX * 5) throw validationError(`한 번에 ${IMPORT_MAX * 5}개까지 갱신할 수 있습니다.`);
+  const seen = new Set<string>();
+  return body.courses.map((raw: unknown, i: number) => {
+    if (!isObject(raw)) throw validationError('강의 형식이 올바르지 않습니다.', [{ row: i, message: '형식 오류' }]);
+    assertAllowedFields(raw, ['id', 'name']);
+    const id = uuidField(raw.id, 'id').toLowerCase();
+    if (seen.has(id)) throw validationError('같은 강의가 두 번 포함되었습니다.', [{ row: i, field: 'id', message: '중복' }]);
+    seen.add(id);
+    return { id, name: cleanText(raw.name, 'name', '강의명', 1, 120) };
+  });
+}
+
+export async function syncCourseNames(db: Db, p: UserPrincipal, body: unknown, key: string, requestId: string) {
+  const items = parseNameSyncBody(body);
+  return runAdminWrite(db, p, { method: 'POST', route: '/admin/courses/sync-names', idempotencyKey: key, hashInput: body, resultObjectType: 'course_name_sync' },
+    async (q, owner) => {
+      const updated: string[] = [];
+      const unchanged: string[] = [];
+      const skipped: string[] = [];
+      for (const it of items) {
+        const rows = await q.query<CourseRow>(
+          `select id, name, instructor_name, cohort, webinar_at, source, status, version, created_at, updated_at
+             from bzup.courses where workspace_id = $1 and id = $2 for update`,
+          [owner.workspaceId, it.id],
+        );
+        const cur = rows[0];
+        if (!cur || cur.source !== 'dashboard') { skipped.push(it.id); continue; }
+        if (cur.name === it.name) { unchanged.push(it.id); continue; }
+        // 강의명 변경으로 링크 version 을 올리지 않는다 (§15.3)
+        const [next] = await q.query<CourseRow>(
+          `update bzup.courses set name = $3, version = version + 1, updated_by = $4, updated_at = clock_timestamp()
+            where workspace_id = $1 and id = $2
+            returning id, name, instructor_name, cohort, webinar_at, source, status, version, created_at, updated_at`,
+          [owner.workspaceId, it.id, it.name, owner.userId],
+        );
+        updated.push(it.id);
+        await audit(q, owner, { objectType: 'course', objectId: it.id, action: 'course_name_synced', before: serializeCourse(cur), after: serializeCourse(next), requestId });
+      }
+      return { status: 200, body: { data: { updated, unchanged, skipped } }, headers: {}, objectId: null };
+    });
+}

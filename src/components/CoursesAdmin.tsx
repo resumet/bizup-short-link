@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { apiFetch, ApiError, formatKst, newIdempotencyKey } from '@/lib/client/api';
 import { StatusPillClient } from './StatusPillClient';
-import { CourseImportButton } from './CourseImportDialog';
+import { CourseImportButton, CourseNameSyncButton } from './CourseImportDialog';
 
 interface Course {
   id: string; name: string; instructor_name: string | null; cohort: string | null; webinar_at: string | null;
@@ -65,7 +65,10 @@ export function CoursesAdmin({ courses }: { courses: Course[] }) {
     <>
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
         <span className="muted">강의는 강의정보 가져오기로 추가합니다. 추가한 강의는 수정·종료할 수 있습니다.</span>
-        <CourseImportButton existingIds={courses.map((c) => c.id)} onAdded={() => router.refresh()} />
+        <div className="row" style={{ gap: '0.5rem' }}>
+          <CourseNameSyncButton courses={courses} disabled={busy} onDone={(m) => { setMsg(m); router.refresh(); }} />
+          <CourseImportButton existingIds={courses.map((c) => c.id)} onAdded={() => router.refresh()} />
+        </div>
       </div>
       {msg && <p className={msg.kind}>{msg.text}</p>}
 
