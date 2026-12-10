@@ -11,7 +11,7 @@ export default async function TrackingLinkPage() {
   const me = auth.principal;
   if (me.role === 'viewer') return <AccessDenied message="조회자는 짧은 주소를 만들 수 없습니다." />;
   const courses = await getDb().query<{ id: string; name: string; instructor_name: string | null }>(
-    `select id, name, instructor_name from bzup.courses where workspace_id = $1 and status = 'active' order by name, created_at`,
+    `select id, name, instructor_name from bzup.courses where workspace_id = $1 and status = 'active' and deleted_at is null order by name, created_at`,
     [me.workspaceId],
   );
   return (

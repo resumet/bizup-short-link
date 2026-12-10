@@ -109,7 +109,7 @@ interface CourseRow { id: string; name: string; status: 'active' | 'closed' }
 
 async function loadCourse(q: Queryable, workspaceId: string, id: string): Promise<CourseRow | null> {
   const r = await q.query<CourseRow>(
-    `select id, name, status from bzup.courses where workspace_id = $1 and id = $2`,
+    `select id, name, status from bzup.courses where workspace_id = $1 and id = $2 and deleted_at is null`,
     [workspaceId, id],
   );
   return r[0] ?? null;

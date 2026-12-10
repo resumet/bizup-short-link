@@ -52,7 +52,7 @@ export default async function LinkDetailPage({ params }: { params: Promise<{ id:
   const revisions = await getLinkRevisions(db, me, id);
   const views = await getDailyViews(db, me, id, 30);
   const courses = await db.query<{ id: string; name: string; status: 'active' | 'closed' }>(
-    `select id, name, status from bzup.courses where workspace_id = $1 order by name`,
+    `select id, name, status from bzup.courses where workspace_id = $1 and deleted_at is null order by name`,
     [me.workspaceId],
   );
   const course = courses.find((c) => c.id === link.course_id);

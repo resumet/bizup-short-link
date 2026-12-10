@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setupDb } from './helpers/db';
 import { AppError } from '@/lib/errors';
-import { createCourse, importCourses, syncCourseNames, updateCourse, listCoursesForAdmin } from '@/lib/services/courses';
+import { createCourse, deleteCourse, getCourseDeletePreview, importCourses, syncCourseNames, updateCourse, listCoursesForAdmin } from '@/lib/services/courses';
+import { createSingleLink, parseSingleCreateBody } from '@/lib/services/links';
 import type { UserPrincipal } from '@/lib/auth/principal';
 
 type Env = Awaited<ReturnType<typeof setupDb>>;
@@ -100,5 +101,52 @@ describe('강의 정보: 기수·웨비나 일정, 외부 강의 가져오기', 
     expect(list.find((c) => c.id === A)).toMatchObject({ name: 'A 강의 (이름 바뀜)', instructor_name: '홍길동', cohort: '1', version: 2 });
     expect(list.find((c) => c.id === manualId)).toMatchObject({ name: '직접 추가' });
     expect(await code(syncCourseNames(env.db, editor, { courses: [{ id: A, name: 'z' }] }, k(), 'r'))).toBe('INSUFFICIENT_PERMISSION');
+  });
+});
+
+describe('강의 삭제', () => {
+  const mkLink = (courseId: string, name: string, url: string) => createSingleLink(env.db, owner,
+    parseSingleCreateBody({ course_id: courseId, name, destination_url: url }),
+    { idempotencyKey: crypto.randomUUID(), requestId: 'r', apiBase: '/internal' });
+
+  it('강의명 입력 확인 후 강의와 그 강의의 링크를 함께 삭제, 다른 강의 링크는 유지', async () => {
+    const A = crypto.randomUUID();
+    await importCourses(env.db, owner, { courses: [{ id: A, name: '삭제할 강의', instructor_name: null, cohort: null, webinar_at: null }] }, k(), 'r');
+    const other = (await createCourse(env.db, owner, { name: '남는 강의' }, k(), 'r')).body as { data: { id: string } };
+    await mkLink(A, '링크1', 'https://a.example.com/1');
+    await mkLink(A, '링크2', 'https://a.example.com/2');
+    await mkLink(other.data.id, '남는 링크', 'https://b.example.com/1');
+
+    const pv = await getCourseDeletePreview(env.db, owner.workspaceId, A);
+    expect(pv.links.map((l) => l.name).sort()).toEqual(['링크1', '링크2']);
+    expect(pv.links[0].short_url.startsWith('http')).toBe(true);
+
+    // 강의명 불일치·옛 ETag·editor 거절
+    expect(await code(deleteCourse(env.db, owner, A, { confirm_name: '삭제할' }, pv.etag, k(), 'r'))).toBe('VALIDATION_ERROR');
+    expect(await code(deleteCourse(env.db, owner, A, { confirm_name: '삭제할 강의' }, '"course-x-v9"', k(), 'r'))).toBe('PRECONDITION_FAILED');
+    expect(await code(deleteCourse(env.db, editor, A, { confirm_name: '삭제할 강의' }, pv.etag, k(), 'r'))).toBe('INSUFFICIENT_PERMISSION');
+
+    const r = await deleteCourse(env.db, owner, A, { confirm_name: ' 삭제할 강의 ' }, pv.etag, k(), 'r');
+    expect((r.body as { data: object }).data).toEqual({ id: A, deleted: true, deleted_link_count: 2 });
+
+    const links = await env.db.query<{ name: string; deleted: boolean; status: string }>(
+      `select name, deleted_at is not null as deleted, status from bzup.links order by name`);
+    expect(links).toEqual([
+      { name: '남는 링크', deleted: false, status: 'active' },
+      { name: '링크1', deleted: true, status: 'inactive' },
+      { name: '링크2', deleted: true, status: 'inactive' },
+    ]);
+    const revs = await env.db.query<{ n: number }>(`select count(*)::int as n from bzup.link_revisions where action = 'deleted'`);
+    expect(revs[0].n).toBe(2);
+    expect((await listCoursesForAdmin(env.db, owner.workspaceId)).map((c) => c.id)).toEqual([other.data.id]);
+    expect(await code(getCourseDeletePreview(env.db, owner.workspaceId, A))).toBe('NOT_FOUND');
+    // 삭제된 강의로 링크 생성 불가
+    expect(await code(mkLink(A, '새 링크', 'https://a.example.com/3'))).toBe('COURSE_REQUIRED');
+
+    // 같은 UUID 를 다시 가져오면 강의만 되살아남 (링크는 삭제 상태 유지)
+    const re = await importCourses(env.db, owner, { courses: [{ id: A, name: '다시 가져온 강의', instructor_name: null, cohort: null, webinar_at: null }] }, k(), 'r');
+    expect((re.body as { data: object }).data).toEqual({ added: [A], skipped: [] });
+    const back = (await listCoursesForAdmin(env.db, owner.workspaceId)).find((c) => c.id === A);
+    expect(back).toMatchObject({ name: '다시 가져온 강의', status: 'active', link_count: 0 });
   });
 });

@@ -3,7 +3,7 @@ import { json, LIMITS, readJson, storedToResponse } from '@/lib/http';
 import { requireSingleIfMatch } from '@/lib/etag';
 import { assertUuidPath } from '@/lib/validation';
 import { requireIdempotencyKey } from '@/lib/services/idempotency';
-import { importCourses, listCoursesForAdmin, syncCourseNames, updateCourse } from '@/lib/services/courses';
+import { deleteCourse, getCourseDeletePreview, importCourses, listCoursesForAdmin, syncCourseNames, updateCourse } from '@/lib/services/courses';
 import { getSystemApiStatus, issueSystemKey, revokeSystemKey } from '@/lib/services/system-api-key';
 import { inviteEmployee, listEmployees, resendInvitation, updateEmployee } from '@/lib/services/employees';
 import { loadUrlPolicy, originFor } from '@/lib/services/settings';
@@ -25,6 +25,20 @@ export async function handleAdminUpdateCourse(c: Ctx) {
   const ifMatch = requireSingleIfMatch(c.req.headers.get('if-match'));
   const body = await readJson(c.req, LIMITS.single);
   return storedToResponse(await updateCourse(c.db, c.principal, id, body, ifMatch, key, c.requestId), c.requestId);
+}
+
+export async function handleAdminCourseDeletePreview(c: Ctx) {
+  const id = assertUuidPath(c.params.id);
+  const r = await getCourseDeletePreview(c.db, c.principal.workspaceId, id);
+  return json({ data: { course: r.course, links: r.links } }, 200, c.requestId, { ETag: r.etag });
+}
+
+export async function handleAdminDeleteCourse(c: Ctx) {
+  const id = assertUuidPath(c.params.id);
+  const key = requireIdempotencyKey(c.req.headers.get('idempotency-key'));
+  const ifMatch = requireSingleIfMatch(c.req.headers.get('if-match'));
+  const body = await readJson(c.req, LIMITS.single);
+  return storedToResponse(await deleteCourse(c.db, c.principal, id, body, ifMatch, key, c.requestId), c.requestId);
 }
 
 export async function handleAdminImportCourses(c: Ctx) {

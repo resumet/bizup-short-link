@@ -158,7 +158,7 @@ async function existsError(q: Queryable, courseId: string, type: ShortLinkType, 
 /** 강의·유형 사전 확인 (트랜잭션 안의 최종 확인은 runCreate 가 회사 잠금 아래에서 다시 수행) */
 export async function precheckTyped(q: Queryable, p: Principal, courseId: string, typeKey: string): Promise<ShortLinkType> {
   const course = await q.query<{ status: string }>(
-    `select status from bzup.courses where workspace_id = $1 and id = $2`, [p.workspaceId, courseId],
+    `select status from bzup.courses where workspace_id = $1 and id = $2 and deleted_at is null`, [p.workspaceId, courseId],
   );
   if (!course[0]) throw new AppError('COURSE_REQUIRED', '강의를 찾을 수 없습니다.');
   if (course[0].status !== 'active') throw new AppError('COURSE_NOT_ACTIVE');

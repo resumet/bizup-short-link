@@ -27,7 +27,7 @@ export default async function CourseLinksPage({ params, searchParams }: {
   const [course] = await db.query<{
     id: string; name: string; instructor_name: string | null; cohort: string | null; webinar_at: Date | null; status: 'active' | 'closed';
   }>(
-    `select id, name, instructor_name, cohort, webinar_at, status from bzup.courses where workspace_id = $1 and id = $2`,
+    `select id, name, instructor_name, cohort, webinar_at, status from bzup.courses where workspace_id = $1 and id = $2 and deleted_at is null`,
     [me.workspaceId, id.toLowerCase()],
   );
   if (!course) notFound();

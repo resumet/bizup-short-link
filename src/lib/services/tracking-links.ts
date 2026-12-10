@@ -62,7 +62,7 @@ function parseCourseId(v: unknown): string {
 
 async function activeCourse(q: Queryable, workspaceId: string, courseId: string) {
   const [c] = await q.query<{ id: string; name: string; status: string }>(
-    `select id, name, status from bzup.courses where workspace_id = $1 and id = $2`, [workspaceId, courseId],
+    `select id, name, status from bzup.courses where workspace_id = $1 and id = $2 and deleted_at is null`, [workspaceId, courseId],
   );
   if (!c) throw new AppError('COURSE_REQUIRED', '선택한 강의를 찾을 수 없습니다.');
   if (c.status !== 'active') throw new AppError('COURSE_NOT_ACTIVE');

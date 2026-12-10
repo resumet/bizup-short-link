@@ -23,7 +23,7 @@ export default async function LinksPage({ searchParams }: { searchParams: Promis
   else if (sp.course) filters.course_id = sp.course;
 
   const courses = await db.query<{ id: string; name: string; status: 'active' | 'closed'; instructor_name: string | null }>(
-    `select id, name, status, instructor_name from bzup.courses where workspace_id = $1
+    `select id, name, status, instructor_name from bzup.courses where workspace_id = $1 and deleted_at is null
       order by case status when 'active' then 0 else 1 end, name`,
     [me.workspaceId],
   );

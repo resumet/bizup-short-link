@@ -17,7 +17,7 @@ export const GET = internalRoute(async (c) => {
   const rows = await listTrackingLinks(c.db, c.principal as UserPrincipal, courseId);
   if (!rows.length) throw new AppError('EMPTY_EXPORT');
   const [course] = await c.db.query<{ name: string }>(
-    `select name from bzup.courses where workspace_id = $1 and id = $2`, [c.principal.workspaceId, courseId],
+    `select name from bzup.courses where workspace_id = $1 and id = $2 and deleted_at is null`, [c.principal.workspaceId, courseId],
   );
   const buf = await trackingExportWorkbook(
     rows.map((r) => ({ ...r, status: STATUS[r.status] })),

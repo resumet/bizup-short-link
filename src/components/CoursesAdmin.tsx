@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { apiFetch, ApiError, formatKst, newIdempotencyKey } from '@/lib/client/api';
 import { StatusPillClient } from './StatusPillClient';
 import { CourseImportButton, CourseNameSyncButton } from './CourseImportDialog';
+import { CourseDeleteDialog } from './CourseDeleteDialog';
 
 interface Course {
   id: string; name: string; instructor_name: string | null; cohort: string | null; webinar_at: string | null;
@@ -33,6 +34,7 @@ export function CoursesAdmin({ courses }: { courses: Course[] }) {
   const [draft, setDraft] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'error' | 'warn'; text: string } | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
 
   async function call(fn: () => Promise<{ body: unknown }>, okText: string) {
     setBusy(true);
@@ -64,7 +66,7 @@ export function CoursesAdmin({ courses }: { courses: Course[] }) {
   return (
     <>
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-        <span className="muted">강의는 강의정보 가져오기로 추가합니다. 추가한 강의는 수정·종료할 수 있습니다.</span>
+        <span className="muted">강의는 강의정보 가져오기로 추가합니다. 추가한 강의는 수정·종료·삭제할 수 있습니다.</span>
         <div className="row" style={{ gap: '0.5rem' }}>
           <CourseNameSyncButton courses={courses} disabled={busy} onDone={(m) => { setMsg(m); router.refresh(); }} />
           <CourseImportButton existingIds={courses.map((c) => c.id)} onAdded={() => router.refresh()} />
@@ -110,13 +112,27 @@ export function CoursesAdmin({ courses }: { courses: Course[] }) {
                 }}>수정</button>{' '}
                 {c.status === 'active'
                   ? <button className="button small secondary" type="button" disabled={busy} onClick={() => void patch(c, { status: 'closed' }, '강의를 종료했습니다. 기존 링크는 그대로 동작합니다.')}>종료</button>
-                  : <button className="button small secondary" type="button" disabled={busy} onClick={() => void patch(c, { status: 'active' }, '강의를 재개했습니다.')}>재개</button>}
+                  : <button className="button small secondary" type="button" disabled={busy} onClick={() => void patch(c, { status: 'active' }, '강의를 재개했습니다.')}>재개</button>}{' '}
+                <button className="button small danger" type="button" disabled={busy} onClick={() => { setMsg(null); setDeleting(c.id); }}>삭제</button>
               </td>
             </tr>
           ))}
         </tbody>
       </table>
       </div>
+      {deleting && (
+        <CourseDeleteDialog
+          courseId={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={({ name, deletedLinkCount }) => {
+            setDeleting(null);
+            setMsg({ kind: 'ok', text: deletedLinkCount
+              ? `'${name}' 강의와 링크 ${deletedLinkCount}개를 삭제했습니다.`
+              : `'${name}' 강의를 삭제했습니다.` });
+            router.refresh();
+          }}
+        />
+      )}
     </>
   );
 }
