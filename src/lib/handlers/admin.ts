@@ -30,7 +30,8 @@ export async function handleAdminUpdateCourse(c: Ctx) {
 export async function handleAdminCourseDeletePreview(c: Ctx) {
   const id = assertUuidPath(c.params.id);
   const r = await getCourseDeletePreview(c.db, c.principal.workspaceId, id);
-  return json({ data: { course: r.course, links: r.links } }, 200, c.requestId, { ETag: r.etag });
+  // ETag 는 본문에도 담는다: 압축 시 응답 헤더 ETag 가 weak(W/) 로 바뀌어 If-Match 로 쓸 수 없다
+  return json({ data: { course: r.course, links: r.links, etag: r.etag } }, 200, c.requestId, { ETag: r.etag });
 }
 
 export async function handleAdminDeleteCourse(c: Ctx) {

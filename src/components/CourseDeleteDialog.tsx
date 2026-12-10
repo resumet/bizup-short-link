@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { apiFetch, ApiError, newIdempotencyKey } from '@/lib/client/api';
 
 interface PreviewLink { id: string; name: string; short_url: string; kind: string; status: 'active' | 'inactive' }
-interface Preview { course: { id: string; name: string }; links: PreviewLink[] }
+interface Preview { course: { id: string; name: string }; links: PreviewLink[]; etag: string }
 
 export function CourseDeleteDialog({ courseId, onClose, onDeleted }: {
   courseId: string;
@@ -27,7 +27,8 @@ export function CourseDeleteDialog({ courseId, onClose, onDeleted }: {
     try {
       const r = await apiFetch<{ data: Preview }>(`/internal/admin/courses/${courseId}/delete-preview`);
       setPreview(r.body.data);
-      setEtag(r.etag);
+      // 응답 헤더 ETag 는 압축 과정에서 weak(W/) 로 바뀔 수 있어 본문 값을 쓴다
+      setEtag(r.body.data.etag);
       keyRef.current = newIdempotencyKey();
     } catch (e) {
       setLoadError(e instanceof ApiError ? e.message : '강의 정보를 불러오지 못했습니다.');
