@@ -129,6 +129,13 @@ PRD 23.1의 개발 순서를 따릅니다. 각 단계 진행 상황은 아래와
   - key 변경·삭제 불가(DB 트리거), 삭제 대신 비활성화, key 재사용 금지
   - 전환형 유형 구성: `npm run types[:prod] -- slots <key> "chat=단톡방,youtube=유튜브 라이브,zoom=줌 라이브"` (`none` 이면 일반 유형). 관리 화면 `/admin/link-types` 에서도 가능
 
+## 공용 링크 (강의 없음)
+
+- `links.course_id is null` = 공용 링크. 화면 `/links/new` 의 강의 선택에서 "공용 (강의 없음)", 링크 목록 필터 "공용"
+- API: `POST /api/v1/links` 에 `"course_id": null` 을 **명시** (생략은 422 `COURSE_REQUIRED`)
+- 유형 없는 일반 링크만 (DB 검사 `links_global_untyped`, 유형 API 에 null 이면 422 `GLOBAL_LINK_TYPED`)
+- 공용 → 강의 이동 가능, 강의 → 공용 불가 (`links_guard_immutable` 트리거). 마이그레이션 `20261129000000_global_links.sql`
+
 ## 전환형 짧은 주소 (단톡방 → 유튜브 라이브 → 줌)
 
 - 유형에 전환 주소 구성(2~5개)을 정해 두면 그 유형의 짧은 주소는 전환 주소를 갖는다. 기본 제공: `free_chat`(무료단톡방) = `chat` 단톡방 / `youtube` 유튜브 라이브 / `zoom` 줌 라이브

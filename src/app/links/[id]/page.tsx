@@ -26,7 +26,7 @@ type Snap = {
 
 function describe(field: string, s: Snap) {
   if (!s) return '';
-  if (field === 'course_id') return s.course_name_snapshot ?? (s.course_id ? s.course_id : '미분류');
+  if (field === 'course_id') return s.course_name_snapshot ?? (s.course_id ? s.course_id : '공용');
   if (field === 'status') return s.status === 'active' ? '활성' : '비활성';
   if (field === 'active_slot') return s.active_slot_label ?? '-';
   if (field === 'slot_urls') return (s.destination_slots ?? []).map((x) => `${x.label}: ${x.destination_url ?? '(비어 있음)'}`).join(' / ');
@@ -74,7 +74,7 @@ export default async function LinkDetailPage({ params }: { params: Promise<{ id:
           <dl className="kv">
             <dt>최초 발급 주소</dt><dd>{link.issued_short_url}</dd>
             <dt>고정 코드</dt><dd><code>{link.short_code}</code></dd>
-            <dt>강의</dt><dd>{course ? course.name : <span className="muted">미분류</span>} {course?.status === 'closed' && <StatusPill status="closed" />}</dd>
+            <dt>강의</dt><dd>{course ? course.name : <span className="muted">공용</span>} {course?.status === 'closed' && <StatusPill status="closed" />}</dd>
             <dt>현재 목적지</dt>
             <dd className="break">
               {slots && link.active_slot !== null && <span className="pill on plain" style={{ marginRight: '0.5rem' }}>{slots[link.active_slot]?.label}</span>}

@@ -287,3 +287,55 @@ describe('링크 삭제 (위험 구역)', () => {
     expect((await err(del('삭제할 링크'))).code).toBe('NOT_FOUND');
   });
 });
+
+describe('공용 링크 (강의 없음)', () => {
+  it('course_id: null 을 명시하면 공용 링크, 생략은 COURSE_REQUIRED', async () => {
+    const r = await create(editor, { course_id: null, name: '회사 공지', destination_url: 'https://bizupclass.com/notice' });
+    expect(r.status).toBe(201);
+    const data = (r.body as { data: { id: string; course_id: string | null } }).data;
+    expect(data.course_id).toBeNull();
+    const revs = await getLinkRevisions(env.db, editor, data.id);
+    expect(revs[0].after).toMatchObject({ course_id: null, course_name_snapshot: null });
+    expect((await err(create(editor, { name: 'x', destination_url: 'https://a.com/' }))).code).toBe('COURSE_REQUIRED');
+  });
+
+  it('API 키로도 공용 링크 생성', async () => {
+    const { principal } = await env.addApiKey(owner, ['links:create']);
+    const r = await create(principal, { course_id: null, name: 'api 공용', destination_url: 'https://api.example.com/g' });
+    expect((r.body as { data: { course_id: string | null; source: string } }).data).toMatchObject({ course_id: null, source: 'api' });
+  });
+
+  it('중복 목적지 검토 후 공용 링크 생성', async () => {
+    const url = 'https://dup.example.com/g';
+    await create(editor, { course_id: courseA, name: '원본', destination_url: url });
+    const e = await err(create(editor, { course_id: null, name: '공용', destination_url: url }));
+    expect(e.code).toBe('DUPLICATE_DESTINATION');
+    const d = e.details as { review_token: string };
+    const r = await create(editor, { course_id: null, name: '공용', destination_url: url, review_token: d.review_token, duplicate_decision: 'create_new' });
+    expect(r.status).toBe(201);
+    // 강의를 지정한 검토 토큰을 공용 생성에 쓸 수 없다
+    const e2 = await err(create(editor, { course_id: courseB, name: '공용', destination_url: url }));
+    const e3 = await err(create(editor, { course_id: null, name: '공용', destination_url: url, review_token: (e2.details as { review_token: string }).review_token, duplicate_decision: 'create_new' }));
+    expect(e3.code).toBe('REVIEW_MISMATCH');
+  });
+
+  it('공용 → 강의는 가능, 강의 → 공용은 불가', async () => {
+    const r = await create(editor, { course_id: null, name: '공용', destination_url: 'https://g.example.com/' });
+    const id = (r.body as { data: { id: string } }).data.id;
+    const moved = await patchLink(env.db, editor, id, parsePatchBody({ course_id: courseA }), r.headers.ETag, ctx());
+    expect((moved.body as { data: { course_id: string } }).data.course_id).toBe(courseA);
+    expect(() => parsePatchBody({ course_id: null })).toThrow(AppError);
+    await expect(env.db.query(`update bzup.links set course_id = null where id = $1`, [id])).rejects.toThrow();
+  });
+
+  it('DB: 공용 링크에는 유형을 둘 수 없다', async () => {
+    const r = await create(editor, { course_id: null, name: '공용', destination_url: 'https://g2.example.com/' });
+    const id = (r.body as { data: { id: string } }).data.id;
+    await expect(env.db.query(`update bzup.links set type_key = 'landing' where id = $1`, [id])).rejects.toThrow();
+  });
+
+  it('preflight 도 공용 링크를 받는다', async () => {
+    const pf = await preflight(env.db, editor, { mode: 'single', course_id: null, name: 'p', destination_url: 'https://pf.example.com/' });
+    expect(pf.resolved_course_id).toBeNull();
+  });
+});

@@ -72,7 +72,7 @@ export function LinkEditor({ link, etag, courses, hasSlots = false }: Props & { 
       <label>
         강의
         <select value={courseId} onChange={(e) => setCourseId(e.target.value)}>
-          {!link.course_id && <option value="">미분류</option>}
+          {!link.course_id && <option value="">공용</option>}
           {currentCourse && currentCourse.status === 'closed' && (
             <option value={currentCourse.id}>{currentCourse.name} (종료)</option>
           )}
@@ -80,6 +80,7 @@ export function LinkEditor({ link, etag, courses, hasSlots = false }: Props & { 
             <option key={c.id} value={c.id}>{c.name}</option>
           ))}
         </select>
+        {!link.course_id && courseId && <span className="hint">강의로 옮기면 다시 공용으로 되돌릴 수 없습니다.</span>}
       </label>
       <label>
         상태

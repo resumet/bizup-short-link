@@ -59,7 +59,8 @@ export function parseTypedCreateBody(body: unknown): TypedCreateInput {
     throw validationError('type_key 는 소문자 영문으로 시작하고 소문자 영문·숫자·밑줄만 쓸 수 있습니다 (1~64자).',
       [{ field: 'type_key', message: '형식: ^[a-z][a-z0-9_]{0,63}$' }]);
   }
-  if (body.course_id === undefined || body.course_id === null || body.course_id === '') {
+  if (body.course_id === null) throw new AppError('GLOBAL_LINK_TYPED');
+  if (body.course_id === undefined || body.course_id === '') {
     throw new AppError('COURSE_REQUIRED', 'course_id(강의 UUID)를 포함해 주세요.');
   }
   if (typeof body.course_id !== 'string' || !UUID_RE.test(body.course_id)) {

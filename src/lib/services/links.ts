@@ -127,6 +127,8 @@ async function requireActiveCourse(q: Queryable, workspaceId: string, id: string
 // ---------------------------------------------------------------------------
 export interface SingleCreateInput {
   courseId: string | null;
+  /** course_id: null 을 명시 = 공용 링크 (강의 없음, 유형 없음). 생략은 COURSE_REQUIRED */
+  global?: boolean;
   name: string;
   destination: ParsedDestination;
   externalRef: string | null;
@@ -163,10 +165,11 @@ export function parseSingleCreateBody(body: unknown): SingleCreateInput {
   try { name = cleanText(body.name, 'name', '명칭', 1, 120); } catch (e) { collect(e, errors, 'name'); }
   try { destination = parseDestination(body.destination_url); } catch (e) { collect(e, errors, 'destination_url'); }
   if (errors.length) throw validationError('입력값을 확인해 주세요.', errors);
-  const courseId = body.course_id === undefined ? null : uuidField(body.course_id, 'course_id');
-  if (body.course_id === null) throw validationError('course_id는 null일 수 없습니다.');
+  const global = body.course_id === null;
+  const courseId = body.course_id === undefined || global ? null : uuidField(body.course_id, 'course_id');
   return {
     courseId,
+    global,
     name,
     destination: destination!,
     externalRef: externalRefField(body.external_ref),
@@ -209,6 +212,8 @@ interface CreatePlan {
   mode: 'single' | 'batch';
   /** 요청에 명시된 강의. 생략 시 null */
   requestedCourseId: string | null;
+  /** 공용 링크 (course_id: null 명시) */
+  global: boolean;
   reviewToken: string | null;
   decision: 'create_new' | null;
   templateId: string | null;
@@ -258,8 +263,12 @@ export async function reserveCodes(db: Db, policy: UrlPolicy, workspaceId: strin
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, rows.length) }, worker));
 }
 
-/** 강의는 모든 생성 요청에 강의 UUID(course_id)로 지정한다. API 기본 강의는 없다. */
-function resolveCourseId(p: Principal, requested: string | null): string {
+/**
+ * 강의는 모든 생성 요청에 강의 UUID(course_id)로 지정한다. API 기본 강의는 없다.
+ * course_id: null 을 명시하면 공용 링크(강의 없음)이며 null 을 돌려준다.
+ */
+function resolveCourseId(p: Principal, requested: string | null, global = false): string | null {
+  if (global) return null;
   if (requested) return requested;
   throw p.kind === 'api_client'
     ? new AppError('COURSE_REQUIRED', 'course_id(강의 UUID)를 포함해 주세요.')
@@ -305,8 +314,9 @@ async function runCreate(
         if (replay) return { ...replay, replayed: true };
 
         // 3) 신규 작업 사전 검증
-        const resolvedCourseId = resolveCourseId(principal, plan.requestedCourseId);
-        await requireActiveCourse(q, principal.workspaceId, resolvedCourseId);
+        const resolvedCourseId = resolveCourseId(principal, plan.requestedCourseId, plan.global);
+        if (resolvedCourseId === null && plan.linkType) throw new AppError('GLOBAL_LINK_TYPED');
+        if (resolvedCourseId) await requireActiveCourse(q, principal.workspaceId, resolvedCourseId);
         const rows = await plan.buildRows(q);
         const policy0 = await loadUrlPolicy(q);
         for (const r of rows) assertRowDestinations(r, policy0.serviceHosts);
@@ -340,7 +350,7 @@ async function runCreate(
         // 6) 회사 쓰기 잠금 후 최신 상태 재검사
         await lockWorkspace(q, principal.workspaceId);
         const p = await recheckPrincipal(q, principal, 'links:create');
-        const course = await requireActiveCourse(q, p.workspaceId, resolvedCourseId);
+        const course = resolvedCourseId ? await requireActiveCourse(q, p.workspaceId, resolvedCourseId) : null;
         const policy = await loadUrlPolicy(q);
         for (const r of rows) assertRowDestinations(r, policy.serviceHosts);
         await checkExternalRefs(q, p.workspaceId, rows);
@@ -357,9 +367,9 @@ async function runCreate(
           // 회사 잠금 안에서 확인 → 같은 강의·유형 동시 생성도 1개만 성공 (유니크 인덱스가 최종 보장)
           const dup = await q.query<{ id: string; short_code: string; issued_domain: string }>(
             `select id, short_code, issued_domain from bzup.links where workspace_id = $1 and course_id = $2 and type_key = $3 and deleted_at is null`,
-            [p.workspaceId, course.id, plan.linkType],
+            [p.workspaceId, course?.id ?? null, plan.linkType],
           );
-          if (dup[0]) {
+          if (dup[0] && course) {
             throw new AppError('LINK_TYPE_EXISTS', undefined, {
               details: { course_id: course.id, type_key: plan.linkType, type_label: (await q.query<{ label: string }>(`select label from bzup.short_link_types where key = $1`, [plan.linkType]))[0]?.label ?? null, link_id: dup[0].id, short_code: dup[0].short_code, short_url: shortUrlFor(policy.primaryHost, dup[0].short_code) },
             });
@@ -377,7 +387,7 @@ async function runCreate(
                      clock_timestamp(), clock_timestamp(), $17, $18)
              returning ${LINK_COLUMNS}`,
             [r.linkId, p.workspaceId, policy.primaryHost, r.shortCode, r.name, r.stored, r.canonical, r.fingerprint,
-              course.id, r.externalRef, source, plan.mode, actor.type, actor.id, actor.label, actor.apiKeyId,
+              course?.id ?? null, r.externalRef, source, plan.mode, actor.type, actor.id, actor.label, actor.apiKeyId,
               r.slots ? 0 : null, plan.mode === 'single' ? plan.linkType ?? null : null],
           );
           const link = ins[0];
@@ -396,8 +406,8 @@ async function runCreate(
                 actor_type, actor_id, actor_label_snapshot, api_key_id, request_id, created_at)
              values ($1,$2,1,'created',$3,null,$4::text::jsonb,$5,$6,$7,$8,$9,$10)`,
             [p.workspaceId, link.id, ['name', 'destination_url', 'course_id', 'status'],
-              JSON.stringify({ name: link.name, destination_url: link.destination_url, course_id: course.id,
-                course_name_snapshot: course.name, status: 'active',
+              JSON.stringify({ name: link.name, destination_url: link.destination_url, course_id: course?.id ?? null,
+                course_name_snapshot: course?.name ?? null, status: 'active',
                 ...(r.slots ? { active_slot: 0, active_slot_label: r.slots[0].label,
                   destination_slots: r.slots.map((x) => ({ label: x.label, destination_url: x.url?.stored ?? null })) } : {}) }),
               actor.type, actor.id, actor.label, actor.apiKeyId, requestId, link.created_at],
@@ -421,7 +431,7 @@ async function runCreate(
           throw new AppError('INTERNAL_ERROR');
         }
         await saveSuccess(q, idem, resp, {
-          resolvedCourseId: course.id,
+          resolvedCourseId: course?.id ?? null,
           resultLinkId: plan.mode === 'single' ? created[0].id : null,
         });
         return { ...resp, replayed: false };
@@ -472,12 +482,13 @@ export async function createSingleLink(db: Db, principal: Principal, input: Sing
   requirePermission(principal, 'links:create');
   const slotHash = input.slots ? input.slots.map((sl) => [sl.key, sl.url?.stored ?? null]) : null;
   const requestHash = hashRequest({
-    course_specified: input.courseId !== null, body: input.raw, type: input.linkType ?? null, ...(slotHash ? { slots: slotHash } : {}),
+    course_specified: input.courseId !== null || !!input.global, body: input.raw, type: input.linkType ?? null, ...(slotHash ? { slots: slotHash } : {}),
   });
   const idem = idemContext(principal, 'POST', '/links', ctx.idempotencyKey, requestHash);
   return runCreate(db, principal, {
     mode: 'single',
     requestedCourseId: input.courseId,
+    global: !!input.global,
     reviewToken: input.reviewToken,
     decision: input.decision,
     templateId: null,
@@ -512,8 +523,8 @@ export async function preflight(db: Db, principal: Principal, body: unknown) {
     const input = parseSingleCreateBody(rest);
     if (input.reviewToken) throw validationError('프리플라이트에는 review_token을 보내지 않습니다.');
     const rows: PlannedRow[] = [plannedFrom('single', 1, input.name, input.destination, input.externalRef, null, 1)];
-    const courseId = resolveCourseId(principal, input.courseId);
-    await requireActiveCourse(q, principal.workspaceId, courseId);
+    const courseId = resolveCourseId(principal, input.courseId, input.global);
+    if (courseId) await requireActiveCourse(q, principal.workspaceId, courseId);
     const policy = await loadUrlPolicy(q);
     for (const r of rows) assertRowDestinations(r, policy.serviceHosts);
     await checkExternalRefs(q, principal.workspaceId, rows);
@@ -606,7 +617,11 @@ export function parsePatchBody(body: unknown): PatchInput {
   const out: PatchInput = { reason: optionalText(body.change_reason, 'change_reason', '변경 사유', 500), raw: body };
   if ('name' in body) out.name = cleanText(body.name, 'name', '명칭', 1, 120);
   if ('destination_url' in body) out.destination = parseDestination(body.destination_url);
-  if ('course_id' in body) out.courseId = uuidField(body.course_id, 'course_id');
+  if ('course_id' in body) {
+    // 강의 → 공용(강의 없음) 변경은 허용하지 않는다 (공용 → 강의는 가능)
+    if (body.course_id === null) throw validationError('강의를 비울 수 없습니다. 공용 링크는 만들 때만 지정할 수 있습니다.', [{ field: 'course_id', message: '강의 → 공용 변경 불가' }]);
+    out.courseId = uuidField(body.course_id, 'course_id');
+  }
   if ('status' in body) {
     if (body.status !== 'active' && body.status !== 'inactive') throw validationError('status는 active 또는 inactive여야 합니다.');
     out.status = body.status;

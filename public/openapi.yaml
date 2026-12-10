@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BZUP Link 짧은 주소 API
-  version: 2.1.0
+  version: 2.2.0
   description: |
     강의 UUID·유형(type_key)·목적지 주소·명칭으로 짧은 주소를 발급합니다.
 
@@ -252,6 +252,49 @@ paths:
         '404': { description: 이 강의에 해당 유형의 짧은 주소가 없음 (NOT_FOUND) }
         '409': { description: SLOT_EMPTY — 비어 있는 주소 }
         '422': { description: 'UNKNOWN_SLOT(없는 전환 키), LINK_NOT_SWITCHABLE(전환형 아님)' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/links:
+    post:
+      summary: 공용 링크(강의 없음) 발급
+      description: |
+        `course_id: null` 을 명시하면 어느 강의에도 속하지 않는 공용 링크를 만듭니다 (유형 없음).
+        `course_id` 를 생략하면 422 `COURSE_REQUIRED`. 강의를 지정해도 되지만 유형 링크는 `/api/v1/short-links` 를 쓰세요.
+        공용 링크는 나중에 강의로 옮길 수 있지만 강의 → 공용 변경은 불가합니다.
+        같은 목적지 링크가 있으면 409 `DUPLICATE_DESTINATION` 과 `details.review_token` 을 반환합니다.
+        같은 본문에 `review_token` + `duplicate_decision: create_new` 를 붙여 다시 보내면 생성됩니다 (10분 유효).
+        권한 `links:create`.
+      operationId: createLink
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, maxLength: 200 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [course_id, name, destination_url]
+              properties:
+                course_id: { type: [string, 'null'], format: uuid, description: 'null = 공용 링크. UUID = 그 강의(진행중)' }
+                name: { type: string, minLength: 1, maxLength: 120 }
+                destination_url: { type: string, maxLength: 2000 }
+                external_ref: { type: string, pattern: '^[A-Za-z0-9._:-]{1,200}$' }
+                review_token: { type: string }
+                duplicate_decision: { type: string, enum: [create_new] }
+            example:
+              course_id: null
+              name: 비즈업 회사 소개
+              destination_url: https://bizupclass.com/about
+      responses:
+        '201':
+          description: 생성됨. `data.short_url`, `data.course_id`(공용이면 null)
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: 'DUPLICATE_DESTINATION(같은 목적지 링크 있음, details.review_token), IDEMPOTENCY_KEY_REUSED' }
+        '422': { description: 'COURSE_REQUIRED(course_id 생략·없는 강의), COURSE_NOT_ACTIVE, VALIDATION_ERROR, INVALID_DESTINATION_URL' }
         '429': { $ref: '#/components/responses/RateLimited' }
   /api/v1/courses:
     get:

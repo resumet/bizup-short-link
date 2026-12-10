@@ -44,6 +44,7 @@ export type ErrorCode =
   | 'SCOPE_EXPANSION_NOT_ALLOWED'
   | 'INVALID_EXPIRATION'
   | 'COURSE_REQUIRED'
+  | 'GLOBAL_LINK_TYPED'
   | 'COURSE_NOT_ACTIVE'
   | 'TEMPLATE_EMPTY'
   | 'TEMPLATE_ITEMS_MISMATCH'
@@ -100,6 +101,7 @@ const DEFAULT_STATUS: Record<ErrorCode, number> = {
   SCOPE_EXPANSION_NOT_ALLOWED: 422,
   INVALID_EXPIRATION: 422,
   COURSE_REQUIRED: 422,
+  GLOBAL_LINK_TYPED: 422,
   COURSE_NOT_ACTIVE: 422,
   TEMPLATE_EMPTY: 422,
   TEMPLATE_ITEMS_MISMATCH: 422,
@@ -133,6 +135,7 @@ const DEFAULT_MESSAGE: Partial<Record<ErrorCode, string>> = {
   TEMPLATE_CHANGED: '이름 목록이 변경되었습니다. 입력값을 확인한 뒤 다시 진행해 주세요.',
   TEMPLATE_EMPTY: '자동생성할 이름 목록을 먼저 등록해 주세요.',
   COURSE_REQUIRED: '강의를 선택해 주세요.',
+  GLOBAL_LINK_TYPED: '공용 링크(강의 없음)에는 유형을 지정할 수 없습니다.',
   COURSE_NOT_ACTIVE: '진행중인 강의만 선택할 수 있습니다.',
   EMPTY_EXPORT: '내려받을 항목이 없습니다.',
   EXPORT_LIMIT_EXCEEDED: '강의 또는 기간을 좁혀 다시 내려받아 주세요.',

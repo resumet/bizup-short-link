@@ -42,7 +42,8 @@ export interface DuplicateAnalysis {
 
 export function normalizedInputHash(input: {
   mode: 'single' | 'batch';
-  courseId: string;
+  /** null = 공용 링크 (강의 없음) */
+  courseId: string | null;
   templateId: string | null;
   templateVersion: number | null;
   rows: DupInputRow[];
@@ -147,7 +148,8 @@ export function duplicateKind(a: DuplicateAnalysis): 'existing' | 'internal' | '
 
 export interface ReviewBinding {
   mode: 'single' | 'batch';
-  courseId: string;
+  /** null = 공용 링크 (강의 없음) */
+  courseId: string | null;
   templateId: string | null;
   templateVersion: number | null;
   inputHash: Buffer;
@@ -221,7 +223,7 @@ export async function verifyReviewToken(
   if (r.expired) throw new AppError('REVIEW_EXPIRED');
   if (
     r.mode !== binding.mode ||
-    r.resolved_course_id !== binding.courseId ||
+    (r.resolved_course_id ?? null) !== binding.courseId ||
     (r.template_id ?? null) !== binding.templateId ||
     (r.template_version ?? null) !== binding.templateVersion ||
     !constantTimeEqual(Buffer.from(r.normalized_input_hash), binding.inputHash)

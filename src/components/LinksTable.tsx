@@ -67,7 +67,7 @@ export function LinksTable({ links, showCourse = true, canWrite = false }: { lin
               </td>
               {showCourse && (
                 <td className="col-course">
-                  {l.course_name ?? <span className="muted">미분류</span>}
+                  {l.course_name ?? <span className="muted">공용</span>}
                   {l.course_status === 'closed' && <span className="sub">종료된 강의</span>}
                 </td>
               )}

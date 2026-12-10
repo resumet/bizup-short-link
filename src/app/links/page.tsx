@@ -59,7 +59,7 @@ export default async function LinksPage({ searchParams }: { searchParams: Promis
           <input name="q" placeholder="명칭·주소·코드 검색" defaultValue={sp.q ?? ''} maxLength={200} />
           <select name="course" defaultValue={sp.course ?? ''}>
             <option value="">전체 강의</option>
-            <option value="unassigned">미분류</option>
+            <option value="unassigned">공용</option>
             {courses.map((c) => (
               <option key={c.id} value={c.id}>{c.name}{c.status === 'closed' ? ' (종료)' : ''}</option>
             ))}

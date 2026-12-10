@@ -46,7 +46,7 @@ export function DuplicateDialog({
                         {g.existing_links.map((l) => (
                           <tr key={l.id}>
                             <td><a href={`/links/${l.id}`} target="_blank" rel="noreferrer">{l.name}</a></td>
-                            <td>{l.course_name ?? '미분류'}</td>
+                            <td>{l.course_name ?? '공용'}</td>
                             <td>{l.short_url}</td>
                             <td><span className={`pill ${l.status === 'active' ? 'on' : 'off'}`}>{l.status === 'active' ? '활성' : '비활성'}</span></td>
                             <td>{formatKst(l.created_at)}</td>

@@ -24,6 +24,7 @@ export default function ApiDocsPage() {
           <a href="#types">유형 조회</a>
           <a href="#short-links">짧은 주소 발급</a>
           <a href="#switch">전환형</a>
+          <a href="#global">공용 링크</a>
           <a href="#idempotency">멱등성</a>
           <a href="#errors">오류</a>
           <a href="#examples">예시 코드</a>
@@ -243,6 +244,28 @@ curl -X POST ${BASE}/api/v1/short-links/switch \\
   }
 }`}</Code>
 
+        <h2 id="global">공용 링크 (강의 없음) — <code>POST /api/v1/links</code></h2>
+        <p>
+          어느 강의에도 속하지 않고 회사 전체에서 쓰는 링크입니다. <code>course_id</code>에 <strong><code>null</code>을 명시</strong>하면 공용 링크가 됩니다.
+          <code>course_id</code>를 빠뜨리면 실수로 보고 422 <code>COURSE_REQUIRED</code>로 거부합니다.
+        </p>
+        <ul className="small">
+          <li>공용 링크는 <strong>유형 없는 일반 링크만</strong> 만들 수 있습니다. <code>/api/v1/short-links</code>에 <code>course_id: null</code>을 보내면 422 <code>GLOBAL_LINK_TYPED</code>입니다.</li>
+          <li>나중에 강의로 옮길 수는 있지만, 강의에 속한 링크를 공용으로 바꿀 수는 없습니다.</li>
+          <li>권한 <code>links:create</code>, <code>Idempotency-Key</code> 헤더 필수입니다.</li>
+          <li>같은 목적지 주소의 링크가 이미 있으면 409 <code>DUPLICATE_DESTINATION</code>과 <code>review_token</code>을 돌려줍니다. 그래도 만들려면 같은 본문에 <code>review_token</code>과 <code>{'"duplicate_decision": "create_new"'}</code>을 붙여 다시 보냅니다 (10분 유효).</li>
+        </ul>
+        <Code>{`curl -X POST ${BASE}/api/v1/links \\
+  -H "Authorization: Bearer $BZUP_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -H "Idempotency-Key: $(uuidgen)" \\
+  -d '{
+    "course_id": null,
+    "name": "비즈업 회사 소개",
+    "destination_url": "https://bizupclass.com/about"
+  }'`}</Code>
+        <p className="muted small">응답(201)의 <code>data.short_url</code>이 짧은 주소이고 <code>data.course_id</code>는 <code>null</code>입니다.</p>
+
         <h2 id="idempotency">멱등성</h2>
         <ul className="small">
           <li><code>Idempotency-Key</code>는 선택입니다. 응답을 받지 못해 다시 보낼 때 <strong>같은 키·같은 본문</strong>을 쓰면 원래 응답(201)을 그대로 돌려주고 링크를 추가로 만들지 않습니다.</li>
@@ -265,6 +288,8 @@ curl -X POST ${BASE}/api/v1/short-links/switch \\
             <tr><td>403</td><td><code>INSUFFICIENT_SCOPE</code></td><td>키 권한 부족</td></tr>
             <tr><td>409</td><td><code>LINK_TYPE_EXISTS</code></td><td>같은 강의·유형의 링크 존재 (기존 주소는 <code>details</code>)</td></tr>
             <tr><td>409</td><td><code>IDEMPOTENCY_KEY_REUSED</code></td><td>같은 Idempotency-Key로 다른 본문을 보냄</td></tr>
+            <tr><td>409</td><td><code>DUPLICATE_DESTINATION</code></td><td>(공용 링크) 같은 목적지 링크가 있음. <code>review_token</code>으로 확인 후 생성</td></tr>
+            <tr><td>422</td><td><code>GLOBAL_LINK_TYPED</code></td><td>공용 링크(<code>course_id: null</code>)에 유형을 지정함</td></tr>
             <tr><td>409</td><td><code>SLOT_EMPTY</code></td><td>비어 있는 전환 주소로 전환, 또는 연결 중인 주소를 비우려 함</td></tr>
             <tr><td>404</td><td><code>NOT_FOUND</code></td><td>(전환형) 이 강의에 해당 유형의 짧은 주소가 없음</td></tr>
             <tr><td>422</td><td><code>UNKNOWN_SLOT</code></td><td>(전환형) 유형에 없는 전환 키</td></tr>

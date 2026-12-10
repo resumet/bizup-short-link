@@ -120,6 +120,7 @@ describe('발급', () => {
     const code = async (b: Record<string, unknown>, p = api) => (await err(createTypedShortLink(env.db, p, b, ctx()))).code;
     expect(await code(body({ course_id: undefined }))).toBe('COURSE_REQUIRED');
     expect(await code(body({ course_id: crypto.randomUUID() }))).toBe('COURSE_REQUIRED');
+    expect(await code(body({ course_id: null }))).toBe('GLOBAL_LINK_TYPED');
     expect(await code(body({ course_id: closed }))).toBe('COURSE_NOT_ACTIVE');
     expect(await code(body({ name: '   ' }))).toBe('VALIDATION_ERROR');
     expect(await code(body({ destination_url: 'ftp://x.com/' }))).toBe('VALIDATION_ERROR');
