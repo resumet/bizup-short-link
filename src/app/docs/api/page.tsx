@@ -75,13 +75,18 @@ export default function ApiDocsPage() {
         { "key": "chat", "label": "단톡방" },
         { "key": "youtube", "label": "유튜브 라이브" },
         { "key": "zoom", "label": "줌 라이브" }
-      ] },
-    { "key": "landing", "label": "기본 랜딩 QR", "active": true, "slots": null },
-    { "key": "payment", "label": "결제페이지 QR", "active": true, "slots": null }
+      ] }
   ]
 }`}</Code>
+        <table className="table small">
+          <thead><tr><th>type_key</th><th>표시 이름</th><th>용도</th></tr></thead>
+          <tbody>
+            <tr><td><code>free_chat</code></td><td>무료단톡방</td><td>단톡방 → 유튜브 라이브 → 줌 라이브 <a href="#switch">전환형</a></td></tr>
+          </tbody>
+        </table>
         <ul className="small">
-          <li>유형 목록의 기준은 서버입니다. 클라이언트에 고정 목록을 두지 말고 이 API로 확인하세요.</li>
+          <li>유형은 <code>free_chat</code>(무료단톡방) 하나뿐입니다. <strong>기본 랜딩 QR(<code>landing</code>)·결제페이지 QR(<code>payment</code>) 유형은 폐지되었고, 새 유형도 추가하지 않습니다.</strong> 그 외 용도는 <a href="#global">공용 링크</a> 등 유형 없는 일반 링크를 사용하세요.</li>
+          <li>발급 전에 이 API로 유형이 활성 상태인지 확인할 수 있습니다. 목록에 없는 key를 보내면 422 <code>UNKNOWN_LINK_TYPE</code>입니다.</li>
           <li><code>key</code>는 바뀌지 않는 식별자입니다. 형식: 소문자 영문으로 시작, 소문자 영문·숫자·밑줄, 1~64자 (<code>^[a-z][a-z0-9_]{'{0,63}'}$</code>).</li>
           <li><code>label</code>은 표시 이름이며 바뀔 수 있습니다. 비활성 유형으로는 새 짧은 주소를 만들 수 없지만, 이미 발급된 주소는 계속 동작합니다.</li>
           <li><code>slots</code>가 있으면 <a href="#switch">전환형 유형</a>입니다. 일반 유형은 <code>null</code>입니다.</li>
@@ -106,7 +111,7 @@ export default function ApiDocsPage() {
           <thead><tr><th>필드</th><th>타입</th><th>필수</th><th>설명</th></tr></thead>
           <tbody>
             <tr><td><code>course_id</code></td><td>string (UUID)</td><td>예</td><td>강의 UUID. 진행중 강의만 가능합니다.</td></tr>
-            <tr><td><code>type_key</code></td><td>string</td><td>예</td><td>등록된 유형 key (예: <code>landing</code>, <code>payment</code>). 숫자·숫자 문자열(<code>&quot;0001&quot;</code>)·대문자·공백은 거부됩니다.</td></tr>
+            <tr><td><code>type_key</code></td><td>string</td><td>예</td><td><code>free_chat</code>만 가능합니다. 다른 key(<code>landing</code>, <code>payment</code> 포함)는 422 <code>UNKNOWN_LINK_TYPE</code>. 숫자·숫자 문자열(<code>&quot;0001&quot;</code>)·대문자·공백은 거부됩니다.</td></tr>
             <tr><td><code>destination_url</code></td><td>string</td><td>예*</td><td>최대 2,000자, <code>http://</code> 또는 <code>https://</code> 전체 주소. 사용자명·비밀번호가 포함된 주소는 금지. *전환형 유형은 <code>slot_urls</code>의 첫 주소로 대신할 수 있습니다.</td></tr>
             <tr><td><code>name</code></td><td>string</td><td>예</td><td>앞뒤 공백 제거 후 1~120자</td></tr>
             <tr><td><code>slot_urls</code></td><td>object</td><td>아니오</td><td>전환형 유형만. <code>{'{ "전환키": URL 또는 null }'}</code>. <a href="#switch">전환형</a> 참고</td></tr>
@@ -118,9 +123,9 @@ export default function ApiDocsPage() {
   -H "Content-Type: application/json" \\
   -d '{
     "course_id": "실제 강의 UUID",
-    "type_key": "payment",
-    "destination_url": "https://example.com/payment",
-    "name": "AI 수익화 클래스 결제페이지"
+    "type_key": "free_chat",
+    "destination_url": "https://open.kakao.com/o/abc123",
+    "name": "AI 수익화 클래스 무료단톡방"
   }'`}</Code>
 
         <h3>처리 순서</h3>
@@ -140,10 +145,10 @@ export default function ApiDocsPage() {
   "short_code": "Ab3dE7x",
   "link_id": "76cb8534-125a-45f9-9081-e37e6b4805f4",
   "course_id": "3f6c8c23-9e12-4c75-a4d2-6425ddcd2101",
-  "type_key": "payment",
-  "type_label": "결제페이지 QR",
-  "name": "AI 수익화 클래스 결제페이지",
-  "destination_url": "https://example.com/payment",
+  "type_key": "free_chat",
+  "type_label": "무료단톡방",
+  "name": "AI 수익화 클래스 무료단톡방",
+  "destination_url": "https://open.kakao.com/o/abc123",
   "created_at": "2026-11-26T00:00:00Z"
 }`}</Code>
 
@@ -155,8 +160,8 @@ export default function ApiDocsPage() {
     "message": "이 강의에는 같은 유형의 짧은 주소가 이미 있습니다.",
     "details": {
       "course_id": "3f6c8c23-9e12-4c75-a4d2-6425ddcd2101",
-      "type_key": "payment",
-      "type_label": "결제페이지 QR",
+      "type_key": "free_chat",
+      "type_label": "무료단톡방",
       "link_id": "76cb8534-125a-45f9-9081-e37e6b4805f4",
       "short_code": "Ab3dE7x",
       "short_url": "${BASE}/Ab3dE7x"
@@ -352,18 +357,6 @@ def create_short_link(course_id, type_key, destination_url, name, idempotency_ke
     if r.status_code == 409 and body["error"]["code"] == "LINK_TYPE_EXISTS":
         return body["error"]["details"]["short_url"]
     raise RuntimeError(f"{r.status_code} {body['error']['code']}: {body['error']['message']}")`}</Code>
-
-        <h2 id="type-admin">유형 등록·수정·비활성화 (운영자)</h2>
-        <p className="small">일반 발급용 API 키로는 유형을 추가·수정할 수 없습니다. BZUP Link 운영자가 서버 저장소에서 다음 명령으로 관리합니다.</p>
-        <Code>{`npm run types:prod -- list
-npm run types:prod -- add <key> "<표시 이름>"
-npm run types:prod -- rename <key> "<새 표시 이름>"
-npm run types:prod -- deactivate <key>
-npm run types:prod -- activate <key>`}</Code>
-        <ul className="small">
-          <li>key는 바꾸거나 삭제할 수 없고, 다른 용도로 재사용하지 않습니다. 새 용도에는 새 key를 만듭니다.</li>
-          <li>사용하지 않는 유형은 삭제 대신 비활성화합니다. 이미 발급된 주소는 계속 동작합니다.</li>
-        </ul>
 
         <p className="muted small" style={{ marginTop: '2rem' }}>BZUP Link · 문의는 BZUP Link 최고관리자에게 해 주세요.</p>
       </main>

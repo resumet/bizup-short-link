@@ -125,9 +125,9 @@ PRD 23.1의 개발 순서를 따릅니다. 각 단계 진행 상황은 아래와
 - 유형 조회 `GET /api/v1/short-link-types`, 발급 `POST /api/v1/short-links` (`course_id`, `type_key`, `destination_url`, `name`)
 - 숫자 `type`(0000~9999)은 폐기. `type` 필드가 오면 422 `VALIDATION_ERROR`
 - 같은 강의·유형은 링크 1개 (DB 고유 인덱스 `links_course_type_key_unique`, 409 `LINK_TYPE_EXISTS` 로 기존 주소 반환)
-- 유형 관리(운영자 전용): `npm run types[:prod] -- list | add <key> "<label>" | rename <key> "<label>" | deactivate <key> | activate <key>`
-  - key 변경·삭제 불가(DB 트리거), 삭제 대신 비활성화, key 재사용 금지
-  - 전환형 유형 구성: `npm run types[:prod] -- slots <key> "chat=단톡방,youtube=유튜브 라이브,zoom=줌 라이브"` (`none` 이면 일반 유형). 관리 화면 `/admin/link-types` 에서도 가능
+- 유형은 `free_chat`(무료단톡방: chat 단톡방 / youtube 유튜브 라이브 / zoom 줌 라이브) 하나뿐이다. 유형 관리 화면·명령은 없다.
+  - `landing`·`payment`·`aftersales` 는 폐지. 기존 링크는 유형 정보만 지워 일반 링크로 유지 (마이그레이션 `20261211000000_only_free_chat_type.sql`)
+  - DB 제약으로 다른 유형은 추가·지정할 수 없다 (`short_link_types_only_free_chat`, `links_type_key_only_free_chat`)
 
 ## 공용 링크 (강의 없음)
 

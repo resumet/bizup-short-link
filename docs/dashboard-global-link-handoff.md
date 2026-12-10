@@ -6,7 +6,7 @@ BZUP Link에서 어느 강의에도 속하지 않는 **공용 링크**를 만들
 
 ## 1. 기존 기능은 바뀌지 않습니다
 
-- 강의별 버튼(기본 랜딩 QR `landing`, 결제페이지 QR `payment`, 무료단톡방 `free_chat`)은 지금처럼 `POST /api/v1/short-links`를 씁니다. 수정할 것이 없습니다.
+- 무료단톡방(`free_chat`)은 지금처럼 `POST /api/v1/short-links`를 씁니다. 기본 랜딩 QR(`landing`)·결제페이지 QR(`payment`) 유형은 폐지되었습니다(`dashboard-short-link-type-key-handoff.md` 참고).
 - 공용 링크는 **새 기능을 붙일 때만** 아래대로 구현합니다.
 
 ## 2. 규칙
@@ -20,7 +20,7 @@ BZUP Link에서 어느 강의에도 속하지 않는 **공용 링크**를 만들
 | 권한 | API 키 권한 `links:create` (기존 키 그대로) |
 | 헤더 | `Idempotency-Key` **필수** (요청마다 새 UUID, 재시도 때는 같은 값) |
 
-주의: `/api/v1/short-links`에 `course_id: null`을 보내면 422 `GLOBAL_LINK_TYPED`입니다. 공용 링크에 `landing`·`payment` 같은 유형을 붙일 수 없습니다.
+주의: `/api/v1/short-links`에 `course_id: null`을 보내면 422 `GLOBAL_LINK_TYPED`입니다. 공용 링크에 유형(`free_chat`)을 붙일 수 없습니다.
 
 ## 3. 호출 방법 (서버에서만)
 

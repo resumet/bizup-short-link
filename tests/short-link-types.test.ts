@@ -1,10 +1,9 @@
-// 짧은 주소 유형(type_key) — docs/short-link-api-type-key-request.md §11 완료 기준
+// 짧은 주소 유형(type_key) — 유형은 free_chat(무료단톡방) 하나만 남았다
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setupDb } from './helpers/db';
 import { AppError } from '@/lib/errors';
 import type { ApiPrincipal, UserPrincipal } from '@/lib/auth/principal';
 import { createTypedShortLink, listShortLinkTypes } from '@/lib/services/short-links';
-import { createLinkType, deleteLinkType, listLinkTypesForAdmin, updateLinkType } from '@/lib/services/link-types-admin';
 
 type Env = Awaited<ReturnType<typeof setupDb>>;
 let env: Env;
@@ -16,7 +15,7 @@ let n = 0;
 
 const ctx = (key = crypto.randomUUID()) => ({ idempotencyKey: key, requestId: `r${++n}`, apiBase: '/api/v1' as const });
 const body = (over: Record<string, unknown> = {}) => ({
-  course_id: courseA, type_key: 'payment', destination_url: `https://pay.example.com/${++n}`, name: '결제페이지', ...over,
+  course_id: courseA, type_key: 'free_chat', destination_url: `https://open.kakao.com/o/t${++n}`, name: '무료단톡방', ...over,
 });
 async function err(p: Promise<unknown>): Promise<AppError> {
   try { await p; } catch (e) { if (e instanceof AppError) return e; throw e; }
@@ -32,35 +31,35 @@ beforeEach(async () => {
 });
 
 describe('유형 조회', () => {
-  it('초기 유형 free_chat·landing·payment, key 오름차순, 숫자 필드 없음, 생성용 키로 조회 가능', async () => {
+  it('유형은 free_chat 하나, 숫자 필드 없음, 생성용 키로 조회 가능', async () => {
     const types = await listShortLinkTypes(env.db, api);
     expect(types).toEqual([
       { key: 'free_chat', label: '무료단톡방', active: true, slots: [
         { key: 'chat', label: '단톡방' }, { key: 'youtube', label: '유튜브 라이브' }, { key: 'zoom', label: '줌 라이브' },
       ] },
-      { key: 'landing', label: '기본 랜딩 QR', active: true, slots: null },
-      { key: 'payment', label: '결제페이지 QR', active: true, slots: null },
     ]);
   });
 
-  it('key 는 변경·삭제 불가, label 변경과 비활성화는 가능', async () => {
-    await expect(env.db.query(`update bzup.short_link_types set key = 'pay' where key = 'payment'`)).rejects.toThrow();
-    await createTypedShortLink(env.db, api, body(), ctx());
-    await expect(env.db.query(`delete from bzup.short_link_types where key = 'payment'`)).rejects.toThrow();
-    await expect(env.db.query(`insert into bzup.short_link_types (key, label) values ('Bad', 'x')`)).rejects.toThrow();
-    await env.db.query(`update bzup.short_link_types set label = '결제 QR', active = false where key = 'payment'`);
-    expect((await listShortLinkTypes(env.db, api))[2]).toEqual({ key: 'payment', label: '결제 QR', active: false, slots: null });
+  it('key 는 변경·삭제 불가, 다른 유형은 추가·사용 불가 (DB)', async () => {
+    await expect(env.db.query(`update bzup.short_link_types set key = 'chat2' where key = 'free_chat'`)).rejects.toThrow();
+    const r = await createTypedShortLink(env.db, api, body(), ctx());
+    await expect(env.db.query(`delete from bzup.short_link_types where key = 'free_chat'`)).rejects.toThrow();
+    await expect(env.db.query(`insert into bzup.short_link_types (key, label) values ('landing', '기본 랜딩 QR')`)).rejects.toThrow();
+    await expect(env.db.query(`update bzup.links set type_key = 'landing' where id = $1`, [r.body.link_id])).rejects.toThrow();
+    // 유형 정보를 지워 일반 링크로 바꾸는 것은 가능
+    await env.db.query(`update bzup.links set type_key = null where id = $1`, [r.body.link_id]);
   });
 });
 
 describe('발급', () => {
-  it('두 유형 각각 발급, 응답에 type_key·type_label, 숫자 type 없음, 출처 api', async () => {
-    const a = await createTypedShortLink(env.db, api, body({ type_key: 'landing' }), ctx());
-    const b = await createTypedShortLink(env.db, api, body(), ctx());
+  it('free_chat 발급, 응답에 type_key·type_label, 숫자 type 없음, 출처 api, 다른 유형은 UNKNOWN_LINK_TYPE', async () => {
+    const a = await createTypedShortLink(env.db, api, body(), ctx());
     expect(a.status).toBe(201);
-    expect(a.body).toMatchObject({ type_key: 'landing', type_label: '기본 랜딩 QR', course_id: courseA });
-    expect(b.body).toMatchObject({ type_key: 'payment', type_label: '결제페이지 QR' });
+    expect(a.body).toMatchObject({ type_key: 'free_chat', type_label: '무료단톡방', course_id: courseA });
     expect(a.body).not.toHaveProperty('type');
+    for (const k of ['landing', 'payment', 'aftersales']) {
+      expect((await err(createTypedShortLink(env.db, api, body({ course_id: courseB, type_key: k }), ctx()))).code).toBe('UNKNOWN_LINK_TYPE');
+    }
     const [row] = await env.db.query<{ source: string }>(`select source from bzup.links where id = $1`, [a.body.link_id]);
     expect(row.source).toBe('api');
   });
@@ -71,11 +70,11 @@ describe('발급', () => {
     expect(e.code).toBe('LINK_TYPE_EXISTS');
     expect(e.status).toBe(409);
     expect(e.details).toMatchObject({
-      course_id: courseA, type_key: 'payment', type_label: '결제페이지 QR',
+      course_id: courseA, type_key: 'free_chat', type_label: '무료단톡방',
       link_id: first.body.link_id, short_code: first.body.short_code, short_url: first.body.short_url,
     });
     const [row] = await env.db.query<{ name: string }>(`select name from bzup.links where id = $1`, [first.body.link_id]);
-    expect(row.name).toBe('결제페이지');
+    expect(row.name).toBe('무료단톡방');
     const other = await createTypedShortLink(env.db, api, body({ course_id: courseB }), ctx());
     expect(other.status).toBe(201);
   });
@@ -86,7 +85,7 @@ describe('발급', () => {
     for (const r of results.filter((x) => x.status === 'rejected')) {
       expect(((r as PromiseRejectedResult).reason as AppError).code).toBe('LINK_TYPE_EXISTS');
     }
-    const [c] = await env.db.query<{ n: number }>(`select count(*)::int as n from bzup.links where course_id = $1 and type_key = 'payment'`, [courseA]);
+    const [c] = await env.db.query<{ n: number }>(`select count(*)::int as n from bzup.links where course_id = $1 and type_key = 'free_chat'`, [courseA]);
     expect(c.n).toBe(1);
   });
 
@@ -99,7 +98,7 @@ describe('발급', () => {
     expect(await code(noKey)).toBe('VALIDATION_ERROR');
     expect(await code(body({ type_key: '0001' }))).toBe('VALIDATION_ERROR');
     expect(await code(body({ type_key: 1 }))).toBe('VALIDATION_ERROR');
-    expect(await code(body({ type_key: 'Payment' }))).toBe('VALIDATION_ERROR');
+    expect(await code(body({ type_key: 'Free_chat' }))).toBe('VALIDATION_ERROR');
     expect(await code(body({ type_key: 'pay ment' }))).toBe('VALIDATION_ERROR');
     expect(await code(body({ type_key: 'a'.repeat(65) }))).toBe('VALIDATION_ERROR');
     expect(await code(body({ extra: 1 }))).toBe('VALIDATION_ERROR');
@@ -108,7 +107,7 @@ describe('발급', () => {
 
   it('비활성 유형: 기존 링크가 있으면 409, 없으면 422 LINK_TYPE_INACTIVE', async () => {
     const first = await createTypedShortLink(env.db, api, body(), ctx());
-    await env.db.query(`update bzup.short_link_types set active = false where key = 'payment'`);
+    await env.db.query(`update bzup.short_link_types set active = false where key = 'free_chat'`);
     const e = await err(createTypedShortLink(env.db, api, body(), ctx()));
     expect(e.code).toBe('LINK_TYPE_EXISTS');
     expect((e.details as { short_url: string }).short_url).toBe(first.body.short_url);
@@ -147,32 +146,9 @@ describe('멱등성', () => {
   });
 });
 
-describe('유형 관리 (최고관리자)', () => {
-  it('추가·이름 수정·비활성화, 쓰인 유형은 제거 불가, 안 쓰인 유형은 제거', async () => {
-    const k = () => crypto.randomUUID();
-    const c = await createLinkType(env.db, owner, { key: 'replay', label: '다시보기 QR' }, k(), 'r');
-    expect(c.status).toBe(201);
-    expect((await err(createLinkType(env.db, owner, { key: 'replay', label: 'x' }, k(), 'r'))).code).toBe('CONFLICT');
-    expect((await err(createLinkType(env.db, owner, { key: 'Bad', label: 'x' }, k(), 'r'))).code).toBe('VALIDATION_ERROR');
-    await updateLinkType(env.db, owner, 'replay', { label: '다시보기', active: false }, k(), 'r');
-    expect((await listLinkTypesForAdmin(env.db)).find((t) => t.key === 'replay')).toMatchObject({ label: '다시보기', active: false, used: false });
-
-    await createTypedShortLink(env.db, api, body({ type_key: 'landing' }), ctx());
-    expect((await err(deleteLinkType(env.db, owner, 'landing', k(), 'r'))).code).toBe('CONFLICT');
-    await deleteLinkType(env.db, owner, 'replay', k(), 'r');
-    expect((await listLinkTypesForAdmin(env.db)).map((t) => t.key)).toEqual(['free_chat', 'landing', 'payment']);
-
-    const editor = await env.addUser('editor');
-    expect((await err(createLinkType(env.db, editor, { key: 'x', label: 'x' }, k(), 'r'))).code).toBe('INSUFFICIENT_PERMISSION');
-  });
-});
-
 describe('전환형 유형은 free_chat 하나', () => {
-  it('다른 유형에는 전환 주소 구성을 둘 수 없다 (서비스·DB)', async () => {
-    const k = () => crypto.randomUUID();
+  it('다른 유형에는 전환 주소 구성을 둘 수 없다 (DB)', async () => {
     const slots = [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }];
-    expect((await err(createLinkType(env.db, owner, { key: 'other_chat', label: '다른 단톡방', slots }, k(), 'r'))).code).toBe('VALIDATION_ERROR');
-    expect((await err(updateLinkType(env.db, owner, 'landing', { slots }, k(), 'r'))).code).toBe('VALIDATION_ERROR');
     await expect(env.db.query(`insert into bzup.short_link_types (key, label, slots) values ('x_chat', 'x', $1::text::jsonb)`, [JSON.stringify(slots)])).rejects.toThrow();
     const types = await listShortLinkTypes(env.db, api);
     expect(types.filter((t) => t.slots).map((t) => t.key)).toEqual(['free_chat']);

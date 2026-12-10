@@ -261,7 +261,7 @@ describe('링크 삭제 (위험 구역)', () => {
   it('명칭이 같아야 삭제, 삭제 후 조회·목록·이동 제외, type 재사용 가능', async () => {
     const { principal } = await env.addApiKey(owner, ['links:create']);
     const mk = (url: string) => createSingleLink(env.db, principal,
-      { ...parseSingleCreateBody({ course_id: courseA, name: '삭제할 링크', destination_url: url }), linkType: 'landing' },
+      { ...parseSingleCreateBody({ course_id: courseA, name: '삭제할 링크', destination_url: url }), linkType: 'free_chat' },
       { idempotencyKey: crypto.randomUUID(), requestId: 'r', apiBase: '/api/v1' });
     const r = await mk('https://del.example.com/1');
     const d = (r.body as { data: { id: string } }).data;
@@ -331,7 +331,7 @@ describe('공용 링크 (강의 없음)', () => {
   it('DB: 공용 링크에는 유형을 둘 수 없다', async () => {
     const r = await create(editor, { course_id: null, name: '공용', destination_url: 'https://g2.example.com/' });
     const id = (r.body as { data: { id: string } }).data.id;
-    await expect(env.db.query(`update bzup.links set type_key = 'landing' where id = $1`, [id])).rejects.toThrow();
+    await expect(env.db.query(`update bzup.links set type_key = 'free_chat' where id = $1`, [id])).rejects.toThrow();
   });
 
   it('preflight 도 공용 링크를 받는다', async () => {
